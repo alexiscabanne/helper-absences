@@ -54,7 +54,4 @@ export function getWorkingDays(start, end) {
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-// Today in Paris, as 'YYYY-MM-DD'
-export function parisToday() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());
-}
+export { parisToday } from '../public/team-core.js';

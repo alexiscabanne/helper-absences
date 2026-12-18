@@ -4,45 +4,53 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Suivi Congés</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
-<div class="header">
-  <h1>Suivi des Congés</h1>
+<header class="header">
+  <h1><span>Suivi des <b>congés</b></span></h1>
   <span class="year" id="year-label"></span>
-</div>
+  <nav class="header-actions">
+    <button id="open-periods">Périodes</button>
+    <button id="open-roles">Rôles</button>
+    <button id="open-years">Années</button>
+    <button id="open-add-member" class="primary">+ Personne</button>
+  </nav>
+</header>
+
+<main class="page">
 
 <div class="controls">
-  <div class="field">
-    <label>Personnes</label>
-    <div class="multi-select" id="person-multiselect">
-      <div class="multi-select-display" id="person-display">Toute l'équipe ▾</div>
-      <div class="multi-select-dropdown" id="person-dropdown" style="display:none"></div>
-    </div>
+  <div class="seg" id="view-switch" role="group" aria-label="Affichage">
+    <button data-view="team">Équipe</button>
+    <button data-view="cards">Cartes</button>
   </div>
-  <div class="field">
-    <label>Année</label>
-    <select id="year-select"></select>
+  <div class="seg" id="mode-switch" role="group" aria-label="Période affichée">
+    <button data-mode="month">Mois</button>
+    <button data-mode="quarter">Trimestre</button>
+    <button data-mode="year">Année</button>
+    <button data-mode="custom">Dates</button>
   </div>
-  <div class="field">
-    <label>Date de début</label>
-    <input type="date" id="date-start">
+  <div class="range-nav" id="range-nav">
+    <button id="range-prev" class="tool-btn" aria-label="Période précédente">‹</button>
+    <span id="range-label" aria-live="polite"></span>
+    <button id="range-next" class="tool-btn" aria-label="Période suivante">›</button>
+    <button id="range-today" class="tool-btn">Aujourd'hui</button>
   </div>
-  <div class="field">
-    <label>Date de fin</label>
-    <input type="date" id="date-end">
+  <div class="range-custom" id="range-custom" hidden>
+    <input type="date" id="date-start" aria-label="Date de début">
+    <span>→</span>
+    <input type="date" id="date-end" aria-label="Date de fin">
   </div>
-  <div class="quick-btns">
-    <button class="quick-btn" id="devs-btn">Les devs</button>
-    <button class="quick-btn" data-range="month">Ce mois</button>
-    <button class="quick-btn" data-range="q1">T1 (Jan–Mar)</button>
-    <button class="quick-btn" data-range="q2">T2 (Avr–Juin)</button>
-    <button class="quick-btn" data-range="q3">T3 (Juil–Sep)</button>
-    <button class="quick-btn" data-range="q4">T4 (Oct–Déc)</button>
-    <button class="quick-btn" data-range="year">Année complète</button>
+  <div class="multi-select" id="person-multiselect">
+    <button class="multi-select-display" id="person-display" aria-haspopup="true">Toute l'équipe ▾</button>
+    <div class="multi-select-dropdown" id="person-dropdown" style="display:none"></div>
   </div>
+  <div class="role-filter" id="role-filter" role="group" aria-label="Filtrer par rôle"></div>
 </div>
 
 <dialog id="add-member-dialog" class="add-member-dialog">
@@ -52,7 +60,7 @@
     <select id="new-role">
       <option value="">— Rôle —</option>
     </select>
-    <span id="add-member-error" style="color:var(--absent);font-size:13px"></span>
+    <span id="add-member-error" class="form-error"></span>
   </div>
   <div class="dialog-actions">
     <button id="add-member-btn" class="dialog-btn primary">Ajouter</button>
@@ -84,7 +92,7 @@
     <div class="data-section" id="period-form">
       <h4 id="period-form-title">Nouvelle période</h4>
       <div class="data-row">
-        <input type="color" id="period-color" value="#e5534b" title="Couleur">
+        <input type="color" id="period-color" value="#e14632" title="Couleur">
         <input type="text" id="period-name" placeholder="Nom (ex. PFA)" maxlength="60">
       </div>
       <div class="data-row">
@@ -110,11 +118,11 @@
   <div class="dialog-body">
     <div id="role-list"></div>
     <div class="role-add-row">
-      <input type="color" id="new-role-color" value="#6c8cff" title="Couleur du rôle">
+      <input type="color" id="new-role-color" value="#0f91d2" title="Couleur du rôle">
       <input type="text" id="new-role-name" placeholder="Nouveau rôle">
       <button class="dialog-btn primary" id="add-role-btn">+</button>
     </div>
-    <span id="role-error" style="color:var(--absent);font-size:13px"></span>
+    <span id="role-error" class="form-error"></span>
   </div>
   <div class="dialog-actions">
     <button class="dialog-btn" id="role-mgmt-close">Fermer</button>
@@ -151,28 +159,35 @@
   </div>
 </dialog>
 
-<div id="save-indicator" class="save-indicator">Sauvegardé ✓</div>
+<div id="save-indicator" class="save-indicator" role="status"><span id="toast-text"></span><button id="toast-undo">Annuler</button></div>
 
 <div id="periods-bar" class="periods-bar"></div>
+<div id="alerts-bar" class="alerts-bar"></div>
+
+<div id="results"></div>
 
 <div id="team-overview" class="team-overview" style="display:none">
   <h2 id="team-overview-toggle">
-    Vue d'ensemble de l'équipe<span class="collapse-arrow">▾</span>
+    Synthèse de la période<span class="collapse-arrow">▾</span>
   </h2>
   <div id="team-overview-body">
     <table class="team-table">
-      <thead><tr><th>Personne</th><th>Jours présent</th><th>Demi-journées</th><th>Jours absent</th><th>Total ouvrés</th><th>Taux</th><th>Statut</th></tr></thead>
+      <thead><tr><th>Personne</th><th>Aujourd'hui</th><th>Jours présent</th><th>Demi-journées</th><th>Jours absent</th><th>Total ouvrés</th><th>Taux</th></tr></thead>
       <tbody id="team-tbody"></tbody>
     </table>
   </div>
 </div>
 
-<div id="results" class="results"></div>
+</main>
 
 <script>
 const MONTHS_FR = ['','Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
 const DAYS_FR = ['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
-const TODAY = new Date().toISOString().slice(0, 10);
+const MONTHS_SHORT = ['', 'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+
+// Rules shared with the MCP server (team-core.js), loaded at init
+let CORE = null;
+let TODAY = '';
 
 // Jours fériés et plage de données, fournis par /api/calendar
 let HOLIDAYS = new Map();
@@ -201,17 +216,15 @@ const dateEnd = document.getElementById('date-end');
 const resultsDiv = document.getElementById('results');
 const teamOverview = document.getElementById('team-overview');
 const teamTbody = document.getElementById('team-tbody');
+const alertsBar = document.getElementById('alerts-bar');
 const saveIndicator = document.getElementById('save-indicator');
+
+let VIEW = 'team';      // 'team' (one grid) or 'cards' (one calendar per person)
+let SELECTED = null;    // Set of persons shown, null = everyone
+let RANGE = { mode: 'month', start: '', end: '' };  // mode: month | quarter | year | custom
 
 let ROLES = [null];
 let ROLES_DATA = [];
-
-function hexToRgba(hex, alpha) {
-  const r = parseInt(hex.slice(1,3), 16);
-  const g = parseInt(hex.slice(3,5), 16);
-  const b = parseInt(hex.slice(5,7), 16);
-  return `rgba(${r},${g},${b},${alpha})`;
-}
 
 function populateRoleSelect() {
   ['new-role', 'edit-role'].forEach(id => {
@@ -242,37 +255,93 @@ async function loadData() {
   applyCalendarBounds();
 }
 
-// ── Year / date range helpers ──
-const yearSelect = document.getElementById('year-select');
-
+// ── Date range ──
 function fmtDateFr(key) { return key ? key.split('-').reverse().join('/') : '—'; }
+
+// '21/12', with the year when it is not the current one
+function fmtDayFr(key) {
+  const [y, m, d] = key.split('-');
+  return y === TODAY.slice(0, 4) ? `${d}/${m}` : `${d}/${m}/${y}`;
+}
+function fmtSpanFr(start, end) { return start === end ? fmtDayFr(start) : `${fmtDayFr(start)} → ${fmtDayFr(end)}`; }
 
 function applyCalendarBounds() {
   const { min, max, years } = CALENDAR;
   [dateStart, dateEnd].forEach(inp => { inp.min = min || ''; inp.max = max || ''; });
-  const prev = yearSelect.value;
-  yearSelect.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('');
-  if (years.includes(Number(prev))) yearSelect.value = prev;
   document.getElementById('year-label').textContent = years.length === 0 ? ''
     : years.length === 1 ? years[0] : `${years[0]}–${years[years.length - 1]}`;
 }
 
-function defaultYear() {
-  const y = Number(TODAY.slice(0, 4));
-  return CALENDAR.years.includes(y) ? y : CALENDAR.years[CALENDAR.years.length - 1];
+function clampDate(date) {
+  if (CALENDAR.min && date < CALENDAR.min) return CALENDAR.min;
+  if (CALENDAR.max && date > CALENDAR.max) return CALENDAR.max;
+  return date;
 }
 
-// Sets the date inputs to [start, end], clamped to the data range
-function setRange(start, end) {
-  dateStart.value = CALENDAR.min && start < CALENDAR.min ? CALENDAR.min : start;
-  dateEnd.value = CALENDAR.max && end > CALENDAR.max ? CALENDAR.max : end;
+const MODE_MONTHS = { month: 1, quarter: 3, year: 12 };
+
+// Month, quarter or year containing `date`, moved by `shift` periods
+function periodAround(mode, date, shift = 0) {
+  const n = MODE_MONTHS[mode];
+  const [y, m] = date.split('-').map(Number);
+  const first = y * 12 + Math.floor((m - 1) / n) * n + shift * n;
+  const key = (months, day) => new Date(Date.UTC(Math.floor(months / 12), months % 12, day)).toISOString().slice(0, 10);
+  return { mode, start: key(first, 1), end: key(first + n, 0) };
 }
 
-function selectYear(year) {
-  if (year === undefined) return;
-  yearSelect.value = year;
-  document.querySelectorAll('.quick-btn[data-range]').forEach(b => b.classList.toggle('active', b.dataset.range === 'year'));
-  setRange(`${year}-01-01`, `${year}-12-31`);
+function inData(range) {
+  return !!CALENDAR.min && range.end >= CALENDAR.min && range.start <= CALENDAR.max;
+}
+
+function rangeLabel({ mode, start }) {
+  const y = start.slice(0, 4), m = Number(start.slice(5, 7));
+  if (mode === 'year') return y;
+  if (mode === 'quarter') return `${MONTHS_SHORT[m]} – ${MONTHS_SHORT[m + 2]} ${y}`;
+  return `${MONTHS_FR[m]} ${y}`;
+}
+
+// Shows a range; the date inputs hold the displayed days, clamped to the data
+function showRange(range) {
+  RANGE = range;
+  dateStart.value = clampDate(range.start);
+  dateEnd.value = clampDate(range.end);
+  const custom = range.mode === 'custom';
+  document.getElementById('range-nav').hidden = custom;
+  document.getElementById('range-custom').hidden = !custom;
+  document.querySelectorAll('#mode-switch button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === range.mode));
+  if (custom) return;
+  document.getElementById('range-label').textContent = rangeLabel(range);
+  document.getElementById('range-prev').disabled = !inData(periodAround(range.mode, range.start, -1));
+  document.getElementById('range-next').disabled = !inData(periodAround(range.mode, range.start, 1));
+}
+
+function showPeriod(mode, date) { showRange(periodAround(mode, clampDate(date))); }
+
+// After a change of the data range (new year, purge)
+function refreshRange() {
+  if (RANGE.mode === 'custom') showRange({ mode: 'custom', start: dateStart.value, end: dateEnd.value });
+  else showPeriod(RANGE.mode, RANGE.start);
+}
+
+// ── Choices kept between visits ──
+const UI_KEY = 'absences-ui';
+
+function saveUi() {
+  try {
+    localStorage.setItem(UI_KEY, JSON.stringify({ view: VIEW, persons: SELECTED?.size ? [...SELECTED] : null, range: RANGE, savedOn: TODAY }));
+  } catch { /* storage unavailable: choices are just not kept */ }
+}
+
+function restoreUi() {
+  let ui = null;
+  try { ui = JSON.parse(localStorage.getItem(UI_KEY)); } catch { /* same */ }
+  VIEW = ui?.view === 'cards' ? 'cards' : 'team';
+  const persons = (ui?.persons || []).filter(p => DATA[p]);
+  SELECTED = persons.length ? new Set(persons) : null;
+  const { mode, start, end } = ui?.range || {};
+  if (mode === 'custom' && start && end) showRange({ mode, start, end });
+  // another day, the same kind of period opens on today
+  else showPeriod(MODE_MONTHS[mode] ? mode : 'month', ui?.savedOn === TODAY && start ? start : TODAY);
 }
 
 async function loadRoles() {
@@ -281,15 +350,49 @@ async function loadRoles() {
   ROLES = [null, ...ROLES_DATA.map(r => r.name)];
 }
 
-function flashSave() {
+// ── Message at the bottom right, with "Annuler" after an attendance change ──
+let toastTimer = null;
+function toast(text, undoId = null) {
+  document.getElementById('toast-text').textContent = text;
+  document.getElementById('toast-undo').hidden = undoId === null;
   saveIndicator.classList.add('show');
-  setTimeout(() => saveIndicator.classList.remove('show'), 1400);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => saveIndicator.classList.remove('show'), undoId === null ? 2500 : 8000);
 }
+function flashSave() { toast('Enregistré'); }
+
+// Ids of the attendance changes made in this page, latest last
+const UNDO = [];
+let undoing = false;
+
+async function undoLast() {
+  if (undoing) return;
+  if (!UNDO.length) { toast('Rien à annuler'); return; }
+  undoing = true;
+  try {
+    const res = await postJson('/api/changes/undo', { id: UNDO.pop() });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) { toast(result.error || 'Erreur lors de l\'annulation.'); return; }
+    result.restored.forEach(c => setLocalDay(c.person, c.date, c.present, c.provisional));
+    const n = result.restored.length;
+    toast(`Modification annulée (${n} jour${n > 1 ? 's' : ''})` + (result.conflicts ? `, ${result.conflicts} modifié(s) depuis et conservé(s)` : ''));
+    update();
+  } finally { undoing = false; }
+}
+document.getElementById('toast-undo').addEventListener('click', undoLast);
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
+  if (document.querySelector('dialog[open]') || e.target.closest('input:not([type="checkbox"]), textarea')) return;
+  e.preventDefault();
+  closeDayMenu();
+  undoLast();
+});
 
 // ── Day statuses ──
 // Click: Présent → Absent, any other state → Présent.
-// Right-click: menu with every state, applied to the day or to the Shift selection.
-// Shift+click: first click anchors, next ones select the range from the anchor (one person at a time).
+// Right-click: menu with every state, applied to the day or to the selection.
+// Selection: drag over the days, or Shift+click from the first to the last one.
+// It is a rectangle persons × days in the team grid, and stays on one person in the cards.
 const STATES = [
   { key: 'present', label: 'Présent', present: 1, provisional: false, cls: 'present' },
   { key: 'absent', label: 'Absent', present: 0, provisional: false, cls: 'absent' },
@@ -298,7 +401,7 @@ const STATES = [
   { key: 'half-prov', label: 'Demi-journée provisoire', present: 0.5, provisional: true, cls: 'half provisional' },
 ];
 
-// Current Shift selection: { person, anchor, dates: Set }
+// { anchor: { person, date }, focus: { person, date } }
 let SELECTION = null;
 
 function isEditable(name, dateKey) {
@@ -310,42 +413,65 @@ function stateOf(name, dateKey) {
   return STATES.find(s => s.present === DATA[name][dateKey] && s.provisional === prov) || STATES[0];
 }
 
-async function setDays(name, dates, present, provisional) {
-  const res = await postJson('/api/attendance/set', { person: name, dates, present, provisional });
-  if (!res.ok) { alert('Erreur lors de l\'enregistrement.'); return; }
+function setLocalDay(name, date, present, provisional) {
+  if (DATA[name]?.[date] === undefined) return;
+  DATA[name][date] = present;
+  PROVISIONAL[name] ??= {};
+  if (provisional) PROVISIONAL[name][date] = 1;
+  else delete PROVISIONAL[name][date];
+}
+
+async function setDays(persons, dates, present, provisional) {
+  const res = await postJson('/api/attendance/set', { persons, dates, present, provisional });
+  if (!res.ok) { toast('Erreur lors de l\'enregistrement.'); return; }
   const result = await res.json();
-  if (!PROVISIONAL[name]) PROVISIONAL[name] = {};
-  result.updated.forEach(d => {
-    DATA[name][d] = result.present;
-    if (result.provisional) PROVISIONAL[name][d] = 1;
-    else delete PROVISIONAL[name][d];
-  });
-  flashSave();
+  Object.entries(result.updated).forEach(([name, days]) =>
+    days.forEach(d => setLocalDay(name, d, result.present, result.provisional)));
+  if (result.change_id !== null) UNDO.push(result.change_id);
+  const label = STATES.find(s => s.present === result.present && s.provisional === result.provisional).label;
+  toast(!result.changed ? 'Aucun changement'
+    : persons.length === 1 && dates.length === 1 ? `${persons[0]}, ${fmtDayFr(dates[0])} : ${label}`
+    : `${result.changed} jour${result.changed > 1 ? 's' : ''} : ${label}`, result.change_id);
   update();
+}
+
+// { persons, from, to } covered by the selection
+function selectionBox() {
+  if (!SELECTION) return null;
+  const { anchor, focus } = SELECTION;
+  const shown = getSelectedPersons();
+  const [a, b] = [shown.indexOf(anchor.person), shown.indexOf(focus.person)].sort((x, y) => x - y);
+  const [from, to] = [anchor.date, focus.date].sort();
+  return { persons: shown.slice(Math.max(a, 0), b + 1), from, to };
+}
+
+// Highlights the selected days without rendering again
+function paintSelection() {
+  const box = selectionBox();
+  resultsDiv.querySelectorAll('[data-person]').forEach(row => {
+    const inRow = box?.persons.includes(row.dataset.person);
+    row.querySelectorAll('[data-date]').forEach(cell =>
+      cell.classList.toggle('selected', !!inRow && cell.dataset.date >= box.from && cell.dataset.date <= box.to));
+  });
 }
 
 function clearSelection() {
   if (!SELECTION) return;
   SELECTION = null;
-  update();
+  paintSelection();
 }
 
-function onDayClick(name, dateKey, shift) {
+function onDayClick(target, shift) {
   closeDayMenu();
-  if (shift) { extendSelection(name, dateKey); return; }
+  if (shift) { extendSelection(target); return; }
   SELECTION = null;
-  setDays(name, [dateKey], DATA[name][dateKey] === 1 ? 0 : 1, false);
+  setDays([target.person], [target.date], DATA[target.person][target.date] === 1 ? 0 : 1, false);
 }
 
-// Working days of `name` between the anchor and dateKey (weekends and holidays have no data)
-function extendSelection(name, dateKey) {
-  if (!SELECTION || SELECTION.person !== name) {
-    SELECTION = { person: name, anchor: dateKey, dates: new Set([dateKey]) };
-  } else {
-    const [from, to] = [SELECTION.anchor, dateKey].sort();
-    SELECTION.dates = new Set(Object.keys(DATA[name]).filter(d => d >= from && d <= to && isEditable(name, d)));
-  }
-  update();
+function extendSelection(target) {
+  const restart = !SELECTION || (VIEW === 'cards' && SELECTION.anchor.person !== target.person);
+  SELECTION = { anchor: restart ? target : SELECTION.anchor, focus: target };
+  paintSelection();
 }
 
 // ── Right-click menu ──
@@ -356,15 +482,23 @@ document.body.appendChild(dayMenu);
 
 function closeDayMenu() { dayMenu.hidden = true; }
 
-function openDayMenu(event, name, dateKey) {
+// Menu at the pointer for the selection if it holds `target`, else for this single day
+function openDayMenu(event, target) {
   event.preventDefault();
-  const inSelection = SELECTION?.person === name && SELECTION.dates.has(dateKey);
-  if (!inSelection && SELECTION) { SELECTION = null; update(); }
-  const dates = inSelection ? [...SELECTION.dates].sort() : [dateKey];
-  const current = dates.length === 1 ? stateOf(name, dates[0]).key : null;
+  let box = selectionBox();
+  if (!box || !box.persons.includes(target.person) || target.date < box.from || target.date > box.to) {
+    clearSelection();
+    box = { persons: [target.person], from: target.date, to: target.date };
+  }
+  const { persons } = box;
+  const dates = [...new Set(persons.flatMap(p => Object.keys(DATA[p])))]
+    .filter(d => d >= box.from && d <= box.to && !HOLIDAYS.has(d)).sort();
+  const single = persons.length === 1 && dates.length === 1;
+  const current = single ? stateOf(persons[0], dates[0]).key : null;
+  const who = persons.length === 1 ? esc(persons[0]) : `${persons.length} personnes`;
   const title = dates.length === 1
-    ? `${esc(name)} · ${DAYS_FR[new Date(dateKey + 'T12:00:00Z').getUTCDay()]} ${fmtDateFr(dateKey)}`
-    : `${esc(name)} · ${dates.length} jours (${fmtDateFr(dates[0])} → ${fmtDateFr(dates[dates.length - 1])})`;
+    ? `${who} · ${DAYS_FR[new Date(dates[0] + 'T12:00:00Z').getUTCDay()]} ${fmtDateFr(dates[0])}`
+    : `${who} · ${dates.length} jours (${fmtSpanFr(dates[0], dates[dates.length - 1])})`;
   dayMenu.innerHTML = `<div class="day-menu-title">${title}</div>` + STATES.map(s => `
     <button class="day-menu-item${s.key === current ? ' current' : ''}" data-state="${s.key}">
       <span class="day-menu-swatch ${s.cls}"></span>${s.label}${s.key === current ? '<span class="day-menu-check">✓</span>' : ''}
@@ -373,18 +507,22 @@ function openDayMenu(event, name, dateKey) {
     const s = STATES.find(s => s.key === btn.dataset.state);
     closeDayMenu();
     SELECTION = null;
-    await setDays(name, dates, s.present, s.provisional);
+    await setDays(persons, dates, s.present, s.provisional);
   }));
   dayMenu.hidden = false;
   // keep the menu inside the viewport
-  const { innerWidth: w, innerHeight: h } = window;
+  const { clientWidth: w, clientHeight: h } = document.documentElement;
   const r = dayMenu.getBoundingClientRect();
   dayMenu.style.left = `${Math.min(event.clientX, w - r.width - 8)}px`;
   dayMenu.style.top = `${Math.min(event.clientY, h - r.height - 8)}px`;
 }
 
-document.addEventListener('mousedown', e => { if (!dayMenu.contains(e.target)) closeDayMenu(); });
-window.addEventListener('scroll', closeDayMenu, { passive: true });
+document.addEventListener('mousedown', e => {
+  if (dayMenu.contains(e.target)) return;
+  closeDayMenu();
+  if (!e.target.closest('[data-date], #save-indicator')) clearSelection();
+});
+window.addEventListener('scroll', closeDayMenu, { passive: true, capture: true });
 window.addEventListener('resize', closeDayMenu);
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
@@ -392,127 +530,129 @@ document.addEventListener('keydown', e => {
   else clearSelection();
 });
 
-// Day cells carry data-date; the card carries data-person
+// Day cells carry data-date; their card or grid row carries data-person
 function dayTarget(e) {
-  const cell = e.target.closest('.day-cell[data-date]');
-  if (!cell) return null;
-  const name = cell.closest('.card')?.dataset.person;
-  return name && isEditable(name, cell.dataset.date) ? { name, date: cell.dataset.date } : null;
+  const cell = e.target.closest?.('[data-date]');
+  const person = cell?.closest('[data-person]')?.dataset.person;
+  return person && isEditable(person, cell.dataset.date) ? { person, date: cell.dataset.date } : null;
 }
-resultsDiv.addEventListener('click', e => {
+
+// Dragging over days selects them, then opens the menu where the button is released
+let drag = null;             // { anchor, moved }
+let ignoreClick = false;     // the click that may follow a drag
+resultsDiv.addEventListener('mousedown', e => {
   const t = dayTarget(e);
-  if (t) onDayClick(t.name, t.date, e.shiftKey);
+  if (!t || e.button !== 0) return;
+  e.preventDefault();        // no text selection, no card drag
+  if (!e.shiftKey) drag = { anchor: t, moved: false };
+});
+document.addEventListener('mousemove', e => {
+  if (!drag) return;
+  if (!(e.buttons & 1)) { drag = null; return; }
+  const t = dayTarget(e);
+  if (!t || (VIEW === 'cards' && t.person !== drag.anchor.person)) return;
+  const last = drag.moved ? SELECTION.focus : drag.anchor;
+  if (t.person === last.person && t.date === last.date) return;
+  drag.moved = true;
+  SELECTION = { anchor: drag.anchor, focus: t };
+  paintSelection();
+});
+document.addEventListener('mouseup', e => {
+  if (!drag) return;
+  const { moved } = drag;
+  drag = null;
+  if (!moved) return;
+  ignoreClick = true;
+  setTimeout(() => { ignoreClick = false; });
+  openDayMenu(e, SELECTION.focus);
+});
+resultsDiv.addEventListener('click', e => {
+  if (ignoreClick) return;
+  const t = dayTarget(e);
+  if (t) { onDayClick(t, e.shiftKey); return; }
+  const person = e.target.closest('[data-person]')?.dataset.person;
+  const period = e.target.closest('[data-period]');
+  if (e.target.closest('[data-act="edit"]')) openEditMember(person);
+  else if (e.target.closest('[data-act="role"]')) cycleRole(person);
+  else if (period) openPeriodDialog(Number(period.dataset.period));
+});
+resultsDiv.addEventListener('dblclick', e => {
+  if (e.target.closest('.card-name')) openEditMember(e.target.closest('[data-person]').dataset.person);
 });
 resultsDiv.addEventListener('contextmenu', e => {
   const t = dayTarget(e);
-  if (t) openDayMenu(e, t.name, t.date);
+  if (t) openDayMenu(e, t);
 });
-// Shift+click must not select text
-resultsDiv.addEventListener('mousedown', e => { if (e.shiftKey && dayTarget(e)) e.preventDefault(); });
 
-// ── Multi-select helpers ──
-function updateSelectDisplay() {
-  const display = document.getElementById('person-display');
-  const allChk = document.getElementById('chk-all');
-  if (!display || !allChk) return;
-  if (allChk.checked) { display.textContent = 'Toute l\'équipe ▾'; return; }
-  const checked = [...document.querySelectorAll('.person-chk:checked')].map(c => c.dataset.person);
-  if (checked.length === 0) display.textContent = 'Aucune sélection ▾';
-  else if (checked.length === 1) display.textContent = checked[0] + ' ▾';
-  else display.textContent = `${checked.length} personnes ▾`;
-}
-
+// ── Person and role filters (both drive SELECTED) ──
 function getSelectedPersons() {
-  const allChk = document.getElementById('chk-all');
-  if (!allChk || allChk.checked) return MEMBERS.map(m => m.person).filter(n => DATA[n]);
-  const checked = [...document.querySelectorAll('.person-chk:checked')].map(c => c.dataset.person);
-  return checked.length === 0
-    ? MEMBERS.map(m => m.person).filter(n => DATA[n])
-    : checked.filter(n => DATA[n]);
+  return MEMBERS.map(m => m.person).filter(n => DATA[n] && (!SELECTED?.size || SELECTED.has(n)));
 }
 
-// ── Populate person dropdown ──
+function setSelected(persons) {
+  const all = MEMBERS.every(m => persons.has(m.person));
+  SELECTED = all ? null : persons;
+  SELECTION = null;
+  populateSelect();
+  update();
+}
+
 function populateSelect() {
+  const isChecked = person => !SELECTED || SELECTED.has(person);
   const dropdown = document.getElementById('person-dropdown');
-  const prevSelected = new Set([...document.querySelectorAll('.person-chk:checked')].map(c => c.dataset.person));
-  const hadSelection = prevSelected.size > 0 && !document.getElementById('chk-all')?.checked;
-  dropdown.innerHTML = '';
+  dropdown.innerHTML = `
+    <label class="multi-select-item"><input type="checkbox" id="chk-all" ${SELECTED ? '' : 'checked'}> Toute l'équipe</label>
+    <div class="multi-select-sep"></div>` + MEMBERS.map(({ person }) => `
+    <label class="multi-select-item">
+      <input type="checkbox" class="person-chk" data-person="${esc(person)}" ${isChecked(person) ? 'checked' : ''}>
+      <span class="person-label">${esc(person)}</span>
+      <button class="person-edit-btn" data-edit="${esc(person)}" title="Modifier ${esc(person)}">✎</button>
+    </label>`).join('');
 
-  const allItem = document.createElement('label');
-  allItem.className = 'multi-select-item';
-  allItem.innerHTML = `<input type="checkbox" id="chk-all" ${!hadSelection ? 'checked' : ''}> Toute l'équipe`;
-  dropdown.appendChild(allItem);
-
-  MEMBERS.forEach(({ person }) => {
-    const item = document.createElement('label');
-    item.className = 'multi-select-item';
-    const isChecked = !hadSelection || prevSelected.has(person);
-    item.innerHTML = `<input type="checkbox" class="person-chk" data-person="${esc(person)}" ${isChecked ? 'checked' : ''}> <span class="person-label">${esc(person)}</span>`;
-    const editBtn = document.createElement('span');
-    editBtn.className = 'person-edit-btn';
-    editBtn.textContent = '✎';
-    editBtn.title = `Modifier ${person}`;
-    editBtn.addEventListener('click', e => {
-      e.preventDefault();
-      e.stopPropagation();
-      dropdown.style.display = 'none';
-      openEditMember(person);
-    });
-    item.appendChild(editBtn);
-    dropdown.appendChild(item);
-  });
-
-  const sep = document.createElement('div');
-  sep.className = 'multi-select-sep';
-  dropdown.appendChild(sep);
-  const periodsItem = document.createElement('div');
-  periodsItem.className = 'multi-select-item add-person-item';
-  periodsItem.textContent = '🚩 Périodes';
-  periodsItem.addEventListener('click', () => {
-    dropdown.style.display = 'none';
-    openPeriodDialog();
-  });
-  dropdown.appendChild(periodsItem);
-  const rolesItem = document.createElement('div');
-  rolesItem.className = 'multi-select-item add-person-item';
-  rolesItem.textContent = '⚙ Rôles';
-  rolesItem.addEventListener('click', () => {
-    document.getElementById('person-dropdown').style.display = 'none';
-    openRoleMgmtDialog();
-  });
-  dropdown.appendChild(rolesItem);
-  const dataItem = document.createElement('div');
-  dataItem.className = 'multi-select-item add-person-item';
-  dataItem.textContent = '📅 Années & historique';
-  dataItem.addEventListener('click', () => {
-    document.getElementById('person-dropdown').style.display = 'none';
-    openDataMgmtDialog();
-  });
-  dropdown.appendChild(dataItem);
-  const addItem = document.createElement('div');
-  addItem.className = 'multi-select-item add-person-item';
-  addItem.textContent = '+ Personne';
-  addItem.addEventListener('click', () => {
-    document.getElementById('person-dropdown').style.display = 'none';
-    document.getElementById('add-member-dialog').showModal();
-  });
-  dropdown.appendChild(addItem);
-
-  document.getElementById('chk-all').addEventListener('change', e => {
-    document.querySelectorAll('.person-chk').forEach(chk => { chk.checked = e.target.checked; });
-    updateSelectDisplay();
-    update();
-  });
-  document.querySelectorAll('.person-chk').forEach(chk => {
-    chk.addEventListener('change', () => {
-      const allChks = [...document.querySelectorAll('.person-chk')];
-      document.getElementById('chk-all').checked = allChks.every(c => c.checked);
-      updateSelectDisplay();
-      update();
-    });
-  });
-  updateSelectDisplay();
+  document.getElementById('person-display').textContent = (!SELECTED ? 'Toute l\'équipe'
+    : SELECTED.size === 0 ? 'Aucune sélection'
+    : SELECTED.size === 1 ? [...SELECTED][0] : `${SELECTED.size} personnes`) + ' ▾';
 }
+
+function renderRoleFilter() {
+  document.getElementById('role-filter').innerHTML = ROLES_DATA
+    .filter(r => MEMBERS.some(m => m.role === r.name))
+    .map(r => `<button class="role-chip" data-role="${esc(r.name)}" style="--role-color:${r.color}" aria-pressed="${roleIsShown(r.name)}">${esc(r.name)}</button>`).join('');
+}
+
+// A role chip is on when a filter is active and shows the whole role
+function roleIsShown(role) {
+  return !!SELECTED && MEMBERS.filter(m => m.role === role).every(m => SELECTED.has(m.person));
+}
+
+document.getElementById('person-dropdown').addEventListener('change', e => {
+  const { person } = e.target.dataset;
+  const everyone = MEMBERS.map(m => m.person);
+  if (e.target.id === 'chk-all') setSelected(new Set(e.target.checked ? everyone : []));
+  else {
+    const persons = new Set(SELECTED || everyone);
+    if (e.target.checked) persons.add(person); else persons.delete(person);
+    setSelected(persons);
+  }
+  // the list is rendered again: keep the keyboard focus
+  (person ? document.querySelector(`.person-chk[data-person="${CSS.escape(person)}"]`) : document.getElementById('chk-all')).focus();
+});
+document.getElementById('person-dropdown').addEventListener('click', e => {
+  const btn = e.target.closest('[data-edit]');
+  if (!btn) return;
+  e.preventDefault();
+  document.getElementById('person-dropdown').style.display = 'none';
+  openEditMember(btn.dataset.edit);
+});
+document.getElementById('role-filter').addEventListener('click', e => {
+  const role = e.target.closest('[data-role]')?.dataset.role;
+  if (!role) return;
+  const inRole = MEMBERS.filter(m => m.role === role).map(m => m.person);
+  const persons = new Set(SELECTED || []);
+  const on = roleIsShown(role);
+  inRole.forEach(p => on ? persons.delete(p) : persons.add(p));
+  setSelected(persons.size ? persons : new Set(MEMBERS.map(m => m.person)));
+});
 
 // ── Cycle role on click ──
 async function cycleRole(name) {
@@ -525,6 +665,7 @@ async function cycleRole(name) {
     body: JSON.stringify({ person: name, role: newRole })
   });
   m.role = newRole;
+  populateSelect();
   update();
 }
 
@@ -559,6 +700,18 @@ function calcStats(personData, start, end) {
   const total = present + absent;
   const pct = total > 0 ? Math.round((present / total) * 100) : 0;
   return { present, absent, half, total, pct, days };
+}
+
+function roleBadge(role, attrs = '') {
+  const color = ROLES_DATA.find(r => r.name === role)?.color;
+  return `<span class="role-badge" ${color ? `style="--role-color:${color}"` : ''} ${attrs}>${esc(role)}</span>`;
+}
+
+// Today's status: "Absent" + "retour le 30/12"
+function statusHtml(name) {
+  const status = CORE.personStatus(DATA[name], PROVISIONAL[name], TODAY);
+  const { state, detail } = CORE.statusLabel(status, TODAY);
+  return `<span class="badge ${status?.state || ''}">${state}</span>${detail ? ` <span class="status-detail">${detail}</span>` : ''}`;
 }
 
 function renderCard(name, stats, role) {
@@ -596,7 +749,6 @@ function renderCard(name, stats, role) {
       const periodText = inPeriods.length ? ` · ${inPeriods.map(p => esc(p.name)).join(', ')}` : '';
       const editable = isClickable && !holidayName;
       if (editable) cls += ' editable';
-      if (editable && SELECTION?.person === name && SELECTION.dates.has(d.date)) cls += ' selected';
       const clickAttr = editable ? `data-date="${d.date}"` : '';
       const baseStatus = d.isWeekend ? 'Weekend' : holidayName ? holidayName : d.val === 1 ? 'Présent' : d.val === 0.5 ? 'Demi-journée' : d.val === 0 ? 'Absent' : '—';
       const statusText = isProv ? `${baseStatus} (Provisoire)` : baseStatus;
@@ -607,27 +759,25 @@ function renderCard(name, stats, role) {
     calendarHTML += '</div></div>';
   }
 
-  const roleData = role ? ROLES_DATA.find(r => r.name === role) : null;
-  const roleBadgeHtml = roleData
-    ? `<span class="role-badge" style="background:${hexToRgba(roleData.color, 0.15)};color:${roleData.color}" onclick="cycleRole('${name}')" title="Cliquer pour changer le rôle">${role}</span>`
-    : role
-      ? `<span class="role-badge" onclick="cycleRole('${name}')" title="Cliquer pour changer le rôle">${role}</span>`
-      : `<span class="role-badge none" onclick="cycleRole('${name}')" title="Cliquer pour assigner un rôle">+ rôle</span>`;
+  const roleBadgeHtml = role
+    ? roleBadge(role, 'data-act="role" title="Cliquer pour changer le rôle"')
+    : '<span class="role-badge none" data-act="role" title="Cliquer pour assigner un rôle">+ rôle</span>';
 
   return `
-    <div class="card" draggable="true" data-person="${name}">
+    <div class="card" draggable="true" data-person="${esc(name)}">
       <div class="card-header">
         <span class="drag-handle" title="Glisser pour réordonner">⠿</span>
-        <span class="card-name" ondblclick="openEditMember('${name}')" title="Double-cliquer pour modifier">${name}</span>
-        <button class="card-edit-btn" onclick="openEditMember('${name}')" title="Modifier ${name}">✎</button>
+        <span class="card-name" title="Double-cliquer pour modifier">${esc(name)}</span>
+        <button class="card-edit-btn" data-act="edit" title="Modifier ${esc(name)}">✎</button>
         ${roleBadgeHtml}
         <span class="card-pct ${level}">${stats.pct}%</span>
       </div>
+      <div class="card-status">${statusHtml(name)}</div>
       <div class="card-stats">
-        <div class="stat"><div class="stat-val" style="color:var(--present)">${fmt(stats.present)}</div><div class="stat-label">Présent</div></div>
-        <div class="stat"><div class="stat-val" style="color:#f0b946">${fmt(stats.half)}</div><div class="stat-label">Demi-j.</div></div>
-        <div class="stat"><div class="stat-val" style="color:var(--absent)">${fmt(stats.absent)}</div><div class="stat-label">Absent</div></div>
-        <div class="stat"><div class="stat-val">${stats.total}</div><div class="stat-label">Jours ouvrés</div></div>
+        <div class="stat"><div class="stat-val val-present">${fmt(stats.present)}</div><div class="stat-label">Présent</div></div>
+        <div class="stat"><div class="stat-val val-half">${fmt(stats.half)}</div><div class="stat-label">Demi-j.</div></div>
+        <div class="stat"><div class="stat-val val-absent">${fmt(stats.absent)}</div><div class="stat-label">Absent</div></div>
+        <div class="stat"><div class="stat-val">${stats.total}</div><div class="stat-label">Ouvrés</div></div>
       </div>
       <div class="bar-container"><div class="bar-fill ${level}" style="width:${stats.pct}%"></div></div>
       <div class="calendar-section">
@@ -635,6 +785,94 @@ function renderCard(name, stats, role) {
       </div>
     </div>
   `;
+}
+
+// ── Team grid: one row per person, one column per day ──
+// Cells of consecutive days sharing the same key(day), as [key, span]
+function runs(days, key) {
+  const out = [];
+  days.forEach(d => {
+    const k = key(d);
+    if (out.length && out[out.length - 1][0] === k) out[out.length - 1][1]++;
+    else out.push([k, 1]);
+  });
+  return out;
+}
+
+const CELL_TEXT = { present: '', absent: 'A', half: '½' };
+
+function renderTeamGrid(persons, start, end) {
+  const days = [];
+  for (const d = new Date(start + 'T00:00:00Z'); ; d.setUTCDate(d.getUTCDate() + 1)) {
+    const date = d.toISOString().slice(0, 10);
+    if (date > end) break;
+    const dow = d.getUTCDay(), weekend = dow === 0 || dow === 6, holiday = HOLIDAYS.get(date);
+    days.push({ date, dow, holiday, off: weekend || !!holiday,
+      cls: (weekend ? ' weekend' : holiday ? ' holiday' : '') + (date === TODAY ? ' today' : '') });
+  }
+  const offCount = days.filter(d => d.off).length;
+  const months = runs(days, d => d.date.slice(0, 7));
+  const periods = PERIODS.filter(p => p.end >= start && p.start <= end);
+
+  const monthRow = months.length < 2 ? '' : `<tr class="tg-months"><th class="tg-name"></th>${months.map(([ym, n]) =>
+    `<th colspan="${n}"><span>${n < 4 ? '' : `${MONTHS_FR[Number(ym.slice(5))]} ${ym.slice(0, 4)}`}</span></th>`).join('')}</tr>`;
+  const periodRows = periods.map(p => `<tr class="tg-periods"><th class="tg-name"></th>${runs(days, d => p.start <= d.date && d.date <= p.end).map(([on, n]) => on
+    ? `<th colspan="${n}"><button class="tg-band" data-period="${p.id}" style="--period-color:${p.color}" title="${esc(`${p.name} : ${periodDates(p)}${p.description ? `\n${p.description}` : ''}`)}"><span>${esc(p.name)}</span></button></th>`
+    : `<th colspan="${n}"></th>`).join('')}</tr>`).join('');
+  const dayRow = `<tr class="tg-days"><th class="tg-name"></th>${days.map(d =>
+    `<th class="${d.cls}" title="${esc(`${DAYS_FR[d.dow]} ${fmtDateFr(d.date)}${d.holiday ? ` : ${d.holiday}` : ''}`)}"><small>${DAYS_FR[d.dow][0]}</small>${Number(d.date.slice(8))}</th>`).join('')}</tr>`;
+
+  const rows = persons.map(name => {
+    const role = MEMBERS.find(m => m.person === name)?.role;
+    return `<tr data-person="${esc(name)}"><th class="tg-name"><div><button data-act="edit" title="Modifier ${esc(name)}">${esc(name)}</button>${role ? roleBadge(role) : ''}</div></th>${days.map(d => {
+      if (d.off || !isEditable(name, d.date)) return `<td class="off${d.cls}"></td>`;
+      const s = stateOf(name, d.date);
+      return `<td class="tg-cell ${s.cls}${d.cls}" data-date="${d.date}" title="${esc(`${name}, ${DAYS_FR[d.dow]} ${fmtDayFr(d.date)} : ${s.label}`)}">${CELL_TEXT[s.cls.split(' ')[0]]}</td>`;
+    }).join('')}</tr>`;
+  }).join('');
+
+  const team = alertMembers(persons);
+  const counts = days.map(d => {
+    const values = d.off ? [] : persons.map(p => DATA[p][d.date]).filter(v => v !== undefined);
+    if (!values.length) return `<td class="off${d.cls}"></td>`;
+    const missing = CORE.rolesAbsentOn(team, DATA, d.date);
+    return `<td class="${missing.length ? 'alert' : ''}${d.cls}" ${missing.length ? `title="${esc(`Aucun ${missing.join(', aucun ')}`)}"` : ''}>${values.reduce((n, v) => n + v, 0).toLocaleString('fr-FR')}</td>`;
+  }).join('');
+
+  return `<div class="team-grid-wrap"><table class="team-grid" style="--tg-days:${(days.length - offCount) * 26 + offCount * 16}px">
+    <colgroup><col class="tg-col-name">${days.map(d => `<col${d.off ? ' class="tg-col-off"' : ''}>`).join('')}</colgroup>
+    <thead>${monthRow}${periodRows}${dayRow}</thead>
+    <tbody>${rows}</tbody>
+    <tfoot><tr><th class="tg-name">Présents</th>${counts}</tr></tfoot>
+  </table></div>`;
+}
+
+// Whole roles of the persons shown: a filter on one person must not raise an alert for their role
+function alertMembers(persons) {
+  const roles = new Set(MEMBERS.filter(m => persons.includes(m.person)).map(m => m.role));
+  return MEMBERS.filter(m => m.role && roles.has(m.role));
+}
+
+// Days to come, in the displayed range, where a whole role is absent
+function renderAlertsBar(persons, start, end) {
+  const alerts = CORE.roleAlerts(alertMembers(persons), DATA, start > TODAY ? start : TODAY, end);
+  alertsBar.innerHTML = alerts.map(a =>
+    `<span class="alert-chip" title="Absents : ${esc(a.persons.join(', '))}"><strong>Aucun ${esc(a.role)}</strong> ${fmtSpanFr(a.start, a.end)}</span>`).join('');
+}
+
+// Keeps the horizontal position between renders; a new range opens on today
+let gridRange = '';
+function showTeamGrid(persons, start, end) {
+  const left = resultsDiv.querySelector('.team-grid-wrap')?.scrollLeft;
+  resultsDiv.innerHTML = renderTeamGrid(persons, start, end);
+  const wrap = resultsDiv.querySelector('.team-grid-wrap');
+  const key = `${start} ${end}`;
+  if (key === gridRange && left !== undefined) wrap.scrollLeft = left;
+  else {
+    const today = wrap.querySelector('.tg-days .today');
+    if (today) wrap.scrollLeft = today.offsetLeft - wrap.clientWidth / 2;
+  }
+  gridRange = key;
 }
 
 // ── Edit a person (name, role, delete) ──
@@ -666,9 +904,7 @@ async function saveEditMember() {
   if (newName !== person) {
     if (DATA[person] !== undefined) { DATA[newName] = DATA[person]; delete DATA[person]; }
     if (PROVISIONAL[person] !== undefined) { PROVISIONAL[newName] = PROVISIONAL[person]; delete PROVISIONAL[person]; }
-    // keep the person checked in the filter under the new name
-    const chk = document.querySelector(`.person-chk[data-person="${CSS.escape(person)}"]`);
-    if (chk) chk.dataset.person = newName;
+    if (SELECTED?.delete(person)) SELECTED.add(newName);
   }
   const m = MEMBERS.find(m => m.person === person);
   if (m) { m.person = newName; m.role = role; }
@@ -739,7 +975,7 @@ function fillPeriodForm(id = null) {
   document.getElementById('period-name').value = p?.name || '';
   document.getElementById('period-start').value = p?.start || '';
   document.getElementById('period-end').value = p?.end || '';
-  document.getElementById('period-color').value = p?.color || '#e5534b';
+  document.getElementById('period-color').value = p?.color || '#e14632';
   document.getElementById('period-description').value = p?.description || '';
   document.getElementById('period-save-btn').textContent = p ? 'Enregistrer' : 'Ajouter';
   document.getElementById('period-form-cancel').style.display = p ? '' : 'none';
@@ -903,9 +1139,15 @@ function update() {
   if (!DATA) return;
   const start = dateStart.value;
   const end = dateEnd.value;
+  document.querySelectorAll('#view-switch button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === VIEW));
+  resultsDiv.className = VIEW === 'cards' ? 'results' : '';
+  periodsBar.innerHTML = '';
+  alertsBar.innerHTML = '';
+  renderRoleFilter();
+  saveUi();
 
   if (CALENDAR.years.length === 0) {
-    resultsDiv.innerHTML = '<div class="empty-state"><div class="icon">📅</div><p>Aucune donnée. Crée une année via « 📅 Années &amp; historique » dans le menu Personnes.</p></div>';
+    resultsDiv.innerHTML = '<div class="empty-state"><div class="icon">📅</div><p>Aucune donnée. Crée une année avec le bouton « Années », en haut.</p></div>';
     teamOverview.style.display = 'none';
     return;
   }
@@ -913,15 +1155,14 @@ function update() {
   if (!start || !end || start > end) {
     resultsDiv.innerHTML = '<div class="empty-state"><div class="icon">📅</div><p>Sélectionne une période valide pour voir les résultats.</p></div>';
     teamOverview.style.display = 'none';
-    periodsBar.innerHTML = '';
     return;
   }
 
-  renderPeriodsBar(start, end);
-
   const persons = getSelectedPersons();
+  renderAlertsBar(persons, start, end);
 
-  if (persons.length > 1) {
+  if (VIEW === 'team') {
+    showTeamGrid(persons, start, end);
     teamOverview.style.display = '';
     teamTbody.innerHTML = '';
     let totPresent = 0, totHalf = 0, totAbsent = 0, totTotal = 0;
@@ -929,30 +1170,23 @@ function update() {
       const s = calcStats(DATA[name], start, end);
       totPresent += s.present; totHalf += s.half; totAbsent += s.absent; totTotal += s.total;
       const level = getLevel(s.pct);
-      const mi = MEMBERS.find(m => m.person === name);
-      const miRoleData = mi?.role ? ROLES_DATA.find(r => r.name === mi.role) : null;
-      const roleBadge = miRoleData
-        ? `<span class="role-badge" style="background:${hexToRgba(miRoleData.color, 0.15)};color:${miRoleData.color}">${mi.role}</span>`
-        : mi?.role ? `<span class="role-badge">${mi.role}</span>` : '';
+      const role = MEMBERS.find(m => m.person === name)?.role;
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${name} ${roleBadge}</td><td style="color:var(--present)">${fmt(s.present)}</td><td style="color:#f0b946">${s.half}</td><td style="color:var(--absent)">${fmt(s.absent)}</td><td>${s.total}</td><td><span class="card-pct ${level}" style="font-size:16px">${s.pct}%</span></td><td><span class="badge ${s.pct >= 50 ? 'present' : 'absent'}">${s.pct >= 50 ? 'Disponible' : 'Peu dispo.'}</span></td>`;
+      tr.innerHTML = `<td>${esc(name)} ${role ? roleBadge(role) : ''}</td><td>${statusHtml(name)}</td><td class="val-present">${fmt(s.present)}</td><td class="val-half">${s.half}</td><td class="val-absent">${fmt(s.absent)}</td><td>${s.total}</td><td><span class="card-pct ${level}">${s.pct}%</span></td>`;
       teamTbody.appendChild(tr);
     });
     const trTotal = document.createElement('tr');
     trTotal.className = 'total-row';
-    trTotal.innerHTML = `<td>Total</td><td style="color:var(--present)">${fmt(totPresent)}</td><td style="color:#f0b946">${totHalf}</td><td style="color:var(--absent)">${fmt(totAbsent)}</td><td>${totTotal}</td><td></td><td></td>`;
+    trTotal.innerHTML = `<td>Total</td><td></td><td class="val-present">${fmt(totPresent)}</td><td class="val-half">${totHalf}</td><td class="val-absent">${fmt(totAbsent)}</td><td>${totTotal}</td><td></td>`;
     teamTbody.appendChild(trTotal);
   } else {
     teamOverview.style.display = 'none';
+    renderPeriodsBar(start, end);
+    resultsDiv.innerHTML = persons.map(name =>
+      renderCard(name, calcStats(DATA[name], start, end), MEMBERS.find(m => m.person === name)?.role)).join('');
+    attachDragListeners();
   }
-
-  resultsDiv.innerHTML = persons.map(name => {
-    const stats = calcStats(DATA[name], start, end);
-    const mi = MEMBERS.find(m => m.person === name);
-    return renderCard(name, stats, mi?.role);
-  }).join('');
-
-  attachDragListeners();
+  paintSelection();
 }
 
 // ── Drag & drop reorder ──
@@ -977,10 +1211,9 @@ function attachDragListeners() {
     card.addEventListener('drop', async e => {
       e.preventDefault();
       if (!dragSrc || dragSrc === card) return;
-      const allCards = [...resultsDiv.querySelectorAll('.card[draggable]')];
-      const srcIdx = allCards.indexOf(dragSrc);
-      const tgtIdx = allCards.indexOf(card);
       const newOrder = MEMBERS.map(m => m.person);
+      const srcIdx = newOrder.indexOf(dragSrc.dataset.person);
+      const tgtIdx = newOrder.indexOf(card.dataset.person);
       const [moved] = newOrder.splice(srcIdx, 1);
       newOrder.splice(tgtIdx, 0, moved);
       await fetch('/api/members/reorder', {
@@ -1053,36 +1286,39 @@ document.getElementById('role-mgmt-close').addEventListener('click', () => {
   document.getElementById('role-mgmt-dialog').close();
 });
 
-// ── Quick buttons ──
-document.querySelectorAll('.quick-btn[data-range]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.quick-btn[data-range]').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    const range = btn.dataset.range;
-    const y = yearSelect.value;
-    switch(range) {
-      case 'month': {
-        const ty = Number(TODAY.slice(0, 4));
-        const m = Number(TODAY.slice(5, 7));
-        const mStr = String(m).padStart(2,'0');
-        const lastDay = new Date(Date.UTC(ty, m, 0)).getUTCDate();
-        if (CALENDAR.years.includes(ty)) yearSelect.value = ty;
-        setRange(`${ty}-${mStr}-01`, `${ty}-${mStr}-${String(lastDay).padStart(2,'0')}`);
-        break;
-      }
-      case 'q1': setRange(`${y}-01-01`, `${y}-03-31`); break;
-      case 'q2': setRange(`${y}-04-01`, `${y}-06-30`); break;
-      case 'q3': setRange(`${y}-07-01`, `${y}-09-30`); break;
-      case 'q4': setRange(`${y}-10-01`, `${y}-12-31`); break;
-      case 'year': setRange(`${y}-01-01`, `${y}-12-31`); break;
-    }
-    update();
-  });
+// ── Toolbar ──
+document.getElementById('view-switch').addEventListener('click', e => {
+  const { view } = e.target.dataset;
+  if (!view) return;
+  VIEW = view;
+  SELECTION = null;
+  update();
 });
+document.getElementById('mode-switch').addEventListener('click', e => {
+  const { mode } = e.target.dataset;
+  if (!mode || mode === RANGE.mode) return;
+  if (mode === 'custom') showRange({ mode, start: dateStart.value, end: dateEnd.value });
+  else {
+    // stay on today when it is in the current range, else on its first day
+    const inRange = dateStart.value <= TODAY && TODAY <= dateEnd.value;
+    showPeriod(mode, inRange ? TODAY : dateStart.value || TODAY);
+  }
+  SELECTION = null;
+  update();
+});
+function moveRange(range) { showRange(range); SELECTION = null; update(); }
+document.getElementById('range-prev').addEventListener('click', () => moveRange(periodAround(RANGE.mode, RANGE.start, -1)));
+document.getElementById('range-next').addEventListener('click', () => moveRange(periodAround(RANGE.mode, RANGE.start, 1)));
+document.getElementById('range-today').addEventListener('click', () => { gridRange = ''; moveRange(periodAround(RANGE.mode, clampDate(TODAY))); });
+[dateStart, dateEnd].forEach(inp => inp.addEventListener('change', () => {
+  RANGE = { mode: 'custom', start: dateStart.value, end: dateEnd.value };
+  update();
+}));
 
-dateStart.addEventListener('change', update);
-dateEnd.addEventListener('change', update);
-yearSelect.addEventListener('change', () => { selectYear(Number(yearSelect.value)); update(); });
+document.getElementById('open-periods').addEventListener('click', () => openPeriodDialog());
+document.getElementById('open-roles').addEventListener('click', () => openRoleMgmtDialog());
+document.getElementById('open-years').addEventListener('click', () => openDataMgmtDialog());
+document.getElementById('open-add-member').addEventListener('click', () => document.getElementById('add-member-dialog').showModal());
 
 // ── Years & history management ──
 function countRowsBefore(date) {
@@ -1135,7 +1371,7 @@ document.getElementById('add-year-btn').addEventListener('click', async () => {
   const body = await res.json();
   if (!res.ok) { msg.textContent = body.error || 'Erreur lors de la création.'; msg.classList.add('error'); return; }
   await loadData();
-  selectYear(year);
+  showPeriod('year', `${year}-01-01`);
   update();
   flashSave();
   msg.textContent = `Année ${year} créée : ${body.days} jours ouvrés × ${body.members} personnes.`;
@@ -1155,9 +1391,8 @@ document.getElementById('purge-btn').addEventListener('click', async () => {
   const res = await fetch('/api/purge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ before }) });
   const body = await res.json();
   if (!res.ok) { msg.textContent = body.error || 'Erreur lors de la suppression.'; msg.classList.add('error'); return; }
-  const prevYear = Number(yearSelect.value);
   await loadData();
-  selectYear(CALENDAR.years.includes(prevYear) ? prevYear : defaultYear());
+  refreshRange();
   update();
   flashSave();
   msg.textContent = `${body.deleted} ligne(s) supprimée(s) et archivée(s).`;
@@ -1181,20 +1416,12 @@ document.addEventListener('click', () => {
 });
 document.getElementById('person-dropdown').addEventListener('click', e => e.stopPropagation());
 
-// ── Filtre "Les devs" ──
-document.getElementById('devs-btn').addEventListener('click', () => {
-  const devNames = new Set(MEMBERS.filter(m => m.role === 'DEV').map(m => m.person));
-  document.querySelectorAll('.person-chk').forEach(chk => { chk.checked = devNames.has(chk.dataset.person); });
-  const allChk = document.getElementById('chk-all');
-  if (allChk) allChk.checked = [...document.querySelectorAll('.person-chk')].every(c => c.checked);
-  updateSelectDisplay();
-  update();
-});
-
 // ── Init ──
 (async () => {
+  CORE = await import('./team-core.js');
+  TODAY = CORE.parisToday();
   await loadData();
-  selectYear(defaultYear());
+  restoreUi();
   populateSelect();
   update();
 })();

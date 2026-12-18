@@ -1,12 +1,16 @@
 {
   "name": "suivi-conges",
   "version": "1.0.0",
+  "bin": {
+    "absences": "cli/absences.mjs"
+  },
   "scripts": {
     "dev": "wrangler dev",
     "dev:mcp": "wrangler dev -c wrangler.mcp.jsonc --port 8788",
     "deploy": "wrangler deploy && wrangler deploy -c wrangler.mcp.jsonc",
     "db:migrate:local": "wrangler d1 migrations apply helper-absences --local",
-    "db:migrate:remote": "wrangler d1 migrations apply helper-absences --remote"
+    "db:migrate:remote": "wrangler d1 migrations apply helper-absences --remote",
+    "test": "node --test"
   },
   "dependencies": {
     "@cfworker/json-schema": "^4.1.6",

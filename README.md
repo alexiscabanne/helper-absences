@@ -1,6 +1,6 @@
 # helper-absences
 
-Application web de suivi des présences/absences d'une équipe, sur une ou plusieurs années, avec un serveur MCP pour que des agents puissent consulter et modifier les congés (aide aux plannings).
+Application web de suivi des présences/absences d'une équipe, sur une ou plusieurs années, avec un serveur MCP et une CLI pour que des agents puissent consulter et modifier les congés (aide aux plannings).
 
 ## Architecture
 
@@ -53,6 +53,8 @@ npm install
 
    Interface sur http://localhost:8787, MCP sur http://localhost:8788/mcp (même base locale).
 
+4. Tests des règles partagées (statut du jour, alertes) : `npm test`.
+
 ## Mise en production
 
 ```bash
@@ -89,28 +91,56 @@ claude mcp add --transport http absences https://helper-absences-mcp.<compte>.wo
 | `list_holidays` | Jours fériés d'une année |
 | `get_attendance` | Absences, demi-journées et provisoires par personne sur une période |
 | `get_stats` | Présents / absents / taux par personne et pour l'équipe |
-| `team_availability` | Qui est présent chaque jour (93 jours max) |
+| `get_status` | Qui est là aujourd'hui (ou à une date), date de retour, prochaine absence |
+| `list_alerts` | Jours où toutes les personnes d'un rôle sont absentes |
+| `team_availability` | Qui est présent chaque jour, périodes et rôles entièrement absents (93 jours max) |
 | `find_common_availability` | Jours où un groupe de personnes est entièrement présent |
 | `list_recent_changes` | Journal des modifications |
 | `list_periods` | Périodes de l'équipe (ex. PFA : pas de livraison) sur une plage |
-| `set_attendance` | Fixe présent / demi-journée / absent (éventuellement provisoire) sur des dates ou une période |
+| `set_attendance` | Fixe présent / demi-journée / absent (éventuellement provisoire) pour une ou plusieurs personnes, sur des dates ou une période |
+| `undo_change` | Annule une modification de présences (`change_id`) |
 | `save_period` / `delete_period` | Crée, modifie ou supprime une période |
 
 `team_availability` indique les périodes de chaque jour. `find_common_availability` peut exclure des périodes (`avoid_periods: ["PFA"]`).
 
-Chaque modification (web ou MCP) est enregistrée dans la table `changes`.
+Chaque modification (web, MCP ou CLI) est enregistrée dans la table `changes`. Celles des présences gardent l'état précédent de chaque jour, ce qui permet de les annuler. Un jour modifié entre-temps n'est jamais écrasé par une annulation.
+
+## CLI `absences`
+
+La CLI passe par le serveur MCP : mêmes fonctions, même jeton, rien de plus à déployer.
+
+1. Créer `.absences.env` à la racine du projet (ignoré par git) :
+
+   ```
+   ABSENCES_URL=https://helper-absences-mcp.<compte>.workers.dev/mcp
+   ABSENCES_TOKEN=<MCP_TOKEN>
+   ```
+
+2. Installer la commande : `npm link` (sinon `node cli/absences.mjs …`).
+
+```bash
+absences status --text
+absences alerts --text
+absences team 2027-01-04 2027-01-15 --role DEV --text
+absences common 2027-01-04 2027-01-29 --person Alexis --person Thierry --avoid PFA
+absences set absent 2027-02-08 2027-02-12 --person Alexis --provisional --dry-run
+absences undo 42
+```
+
+Sortie en JSON, ou lisible avec `--text`. `--local` vise `npm run dev:mcp`. Liste complète : `absences help`.
 
 ## Utilisation de l'interface
 
-- **Ajouter un membre** : menu déroulant "Personnes" → "+ Personne"
-- **Modifier un membre** (nom, rôle, suppression) : ✎ à côté de son nom dans le menu "Personnes" ou sur sa carte (ou double-clic sur le nom)
-- **Gérer les périodes** (ex. PFA, période de forte activité sans livraison) : "🚩 Périodes" dans le menu "Personnes". Les périodes s'affichent au-dessus des cartes et soulignent les jours concernés dans les calendriers.
-- **Gérer les rôles** : "⚙ Rôles" dans le menu déroulant
+- **Vue Équipe** : une ligne par personne, une colonne par jour, les périodes hachurées et le nombre de présents en bas. **Vue Cartes** : un calendrier par personne ; glisser une carte par sa poignée change l'ordre.
+- **Période affichée** : mois, trimestre, année ou dates libres ; ‹ et › passent à la précédente ou à la suivante.
+- **Filtres** : menu des personnes et boutons de rôle. La vue, la période et les filtres sont mémorisés dans le navigateur ; un autre jour, la période se recale sur aujourd'hui.
 - **Basculer une présence** : clic sur un jour (Présent → Absent ; tout autre état → Présent)
 - **Choisir un état** (demi-journée, absence provisoire…) : clic droit sur un jour
-- **Modifier une plage** : MAJ+clic sur le premier jour, MAJ+clic sur le dernier, puis clic droit pour choisir l'état de tous les jours ouvrés sélectionnés (Échap annule la sélection)
-- **Créer l'année suivante** : "📅 Années & historique" → "Créer l'année" (tout le monde présent sur les jours ouvrés)
-- **Supprimer l'historique** : même fenêtre → date → "Supprimer". Les présences avant cette date passent dans `attendance_archive`.
+- **Modifier une plage** : glisser sur les jours, y compris sur plusieurs personnes dans la vue Équipe, puis choisir l'état. MAJ+clic sur le premier et le dernier jour, puis clic droit, fonctionne aussi. Échap annule la sélection.
+- **Annuler** : bouton « Annuler » du message, ou Ctrl+Z (toutes les modifications de présences faites depuis l'ouverture de la page)
+- **Alertes** : « Aucun DEV 28/12 → 29/12 » signale les jours à venir où tout un rôle est absent ; le nombre de présents passe alors en rouge.
+- **Modifier un membre** (nom, rôle, suppression) : clic sur son nom dans la vue Équipe, ou ✎ sur sa carte ou dans le menu des personnes
+- **Périodes, Rôles, Années, + Personne** : boutons du bandeau. « Années » crée l'année suivante (tout le monde présent sur les jours ouvrés) et supprime l'historique avant une date (les lignes passent dans `attendance_archive`).
 
 Les jours fériés français sont calculés pour chaque année (Pâques, Ascension et Pentecôte comprises). La plage affichée est celle des données présentes en base.
 
@@ -118,6 +148,9 @@ Les jours fériés français sont calculés pour chaque année (Pâques, Ascensi
 
 ```
 public/                  — Interface (index.html, styles.css)
+public/team-core.js      — Règles partagées avec le MCP (statut du jour, alertes)
+cli/absences.mjs         — CLI, cliente du serveur MCP
+test/                    — Tests (npm test)
 src/worker.js            — Point d'entrée du Worker (routage, authentification)
 src/api.js               — Routes /api/*
 src/mcp.js               — Serveur MCP

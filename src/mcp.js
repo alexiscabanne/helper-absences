@@ -3,8 +3,9 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/cfworker';
 import { z } from 'zod';
 import { holidaysOf, getWorkingDays, parisToday, DATE_RE } from './calendar.js';
+import { personStatus, statusLabel, rolesAbsentOn, roleAlerts } from '../public/team-core.js';
 import {
-  getData, calendarInfo, getMembers, getRoles, setAttendance, logChange, listChanges,
+  getData, calendarInfo, getMembers, getRoles, setAttendance, undoChange, logChange, listChanges,
   getPeriods, addPeriod, updatePeriod, deletePeriod, normalizePeriod, HttpError,
 } from './db.js';
 
@@ -14,7 +15,10 @@ const INSTRUCTIONS = `Suivi des présences et congés d'une équipe (jours ouvr�
 - "provisional" marque une absence pas encore confirmée (jamais sur un jour présent).
 - Taux de présence = jours présents / jours ouvrés, une demi-journée comptant 0,5.
 - Dates au format YYYY-MM-DD. Aujourd'hui (Paris) : utiliser get_calendar pour la plage disponible.
+- Pour savoir qui est là aujourd'hui, quand quelqu'un revient ou part : get_status.
 - Avant de modifier une présence avec set_attendance, vérifier l'état actuel avec get_attendance.
+  set_attendance renvoie change_id : undo_change(change_id) annule la modification en cas d'erreur.
+- Avant de planifier une livraison ou une réunion, regarder list_alerts : jours où toutes les personnes d'un rôle sont absentes.
 - Les périodes (list_periods) marquent des plages de l'équipe, par exemple « PFA » (période de forte activité) :
   aucune livraison ni mise en production pendant une PFA. Lire leur description avant de planifier.`;
 
@@ -79,10 +83,12 @@ function stats(personData, start, end) {
   return { present, half_days: half, absent, working_days, rate: working_days ? Math.round(present / working_days * 100) : null };
 }
 
-function createServer(env, ctx) {
+// via: { source, actor } recorded in the changes journal
+function createServer(env, ctx, via) {
   const db = env.DB;
+  const log = (action, details) => ctx.waitUntil(logChange(db, via.source, via.actor, action, details));
   const server = new McpServer(
-    { name: 'helper-absences', version: '1.0.0' },
+    { name: 'helper-absences', version: '1.1.0' },
     { instructions: INSTRUCTIONS, jsonSchemaValidator: new CfWorkerJsonSchemaValidator() },
   );
   const tool = (name, config, handler) => server.registerTool(name, config, async args => {
@@ -134,6 +140,41 @@ function createServer(env, ctx) {
     });
   });
 
+  tool('get_status', {
+    title: 'Statut du jour',
+    description: 'Qui est présent, en demi-journée ou absent aujourd\'hui (ou à une date donnée), avec la date de retour des absents et la prochaine absence des autres. Un jour non ouvré donne le statut du jour ouvré suivant (champ date).',
+    inputSchema: { date: date.optional().describe('Aujourd\'hui si absent'), persons: personsFilter, roles: rolesFilter },
+    annotations: readOnly,
+  }, async ({ date: asked = parisToday(), persons, roles }) => {
+    const all = await loadAll(db);
+    const members = selectMembers(all.members, persons, roles).map(({ person, role }) => {
+      const status = personStatus(all.data[person], all.provisional[person], asked);
+      const { state, detail } = statusLabel(status, asked);
+      return { person, role, label: detail ? `${state}, ${detail}` : state, ...status };
+    });
+    return { asked, members };
+  });
+
+  tool('list_alerts', {
+    title: 'Alertes d\'effectif',
+    description: 'Plages de jours ouvrés (400 jours max) où toutes les personnes d\'un même rôle sont absentes, absences provisoires comprises. Une demi-journée compte comme une présence. Utile avant de fixer une livraison ou une réunion.',
+    inputSchema: {
+      start: date.optional().describe('Aujourd\'hui si absent'),
+      end: date.optional().describe('Dernier jour avec des données si absent'),
+      roles: rolesFilter,
+    },
+    annotations: readOnly,
+  }, async ({ start = parisToday(), end, roles }) => {
+    end ??= (await calendarInfo(db)).max ?? start;
+    checkRange(start, end, 400);
+    const [all, periods] = await Promise.all([loadAll(db), getPeriods(db, start, end)]);
+    const alerts = roleAlerts(selectMembers(all.members, null, roles), all.data, start, end).map(a => {
+      const names = periods.filter(p => p.start <= a.end && p.end >= a.start).map(p => p.name);
+      return names.length ? { ...a, periods: names } : a;
+    });
+    return { start, end, count: alerts.length, alerts };
+  });
+
   tool('get_stats', {
     title: 'Statistiques de présence',
     description: 'Jours présents, demi-journées, absences et taux de présence par personne sur une période, avec le total de l\'équipe.',
@@ -149,7 +190,7 @@ function createServer(env, ctx) {
 
   tool('team_availability', {
     title: 'Disponibilité de l\'équipe par jour',
-    description: 'Pour chaque jour ouvré d\'une période (93 jours max) : qui est présent, en demi-journée ou absent, le taux de présence du jour et les périodes (ex. PFA) qui le couvrent.',
+    description: 'Pour chaque jour ouvré d\'une période (93 jours max) : qui est présent, en demi-journée ou absent, le taux de présence du jour, les périodes (ex. PFA) qui le couvrent et les rôles entièrement absents (roles_absent, calculé sur toute l\'équipe).',
     inputSchema: { ...rangeShape, persons: personsFilter, roles: rolesFilter },
     annotations: readOnly,
   }, async ({ start, end, persons, roles }) => {
@@ -167,6 +208,8 @@ function createServer(env, ctx) {
       day.rate = n ? Math.round((day.present.length + day.half.length / 2) / n * 100) : null;
       const inPeriods = periodsOn(periods, d);
       if (inPeriods.length) day.periods = inPeriods;
+      const missing = rolesAbsentOn(all.members, all.data, d).filter(r => !roles?.length || roles.includes(r));
+      if (missing.length) day.roles_absent = missing;
       return day;
     });
   });
@@ -194,7 +237,7 @@ function createServer(env, ctx) {
 
   tool('list_recent_changes', {
     title: 'Dernières modifications',
-    description: 'Journal des dernières modifications (application web, agents MCP, scripts).',
+    description: 'Journal des dernières modifications (application web, agents MCP, CLI). undoable indique celles que undo_change peut annuler.',
     inputSchema: { limit: z.number().int().min(1).max(100).optional().describe('20 par défaut') },
     annotations: readOnly,
   }, async ({ limit }) => listChanges(db, limit || 20));
@@ -227,7 +270,7 @@ function createServer(env, ctx) {
     const p = normalizePeriod(input);
     const period = id === undefined ? await addPeriod(db, p) : await updatePeriod(db, id, p);
     if (!period) throw new ToolError(`Période ${id} introuvable.`);
-    ctx.waitUntil(logChange(db, 'mcp', 'mcp', id === undefined ? 'period-add' : 'period-update', period));
+    log(id === undefined ? 'period-add' : 'period-update', period);
     return period;
   });
 
@@ -239,15 +282,16 @@ function createServer(env, ctx) {
   }, async ({ id }) => {
     const period = await deletePeriod(db, id);
     if (!period) throw new ToolError(`Période ${id} introuvable.`);
-    ctx.waitUntil(logChange(db, 'mcp', 'mcp', 'period-delete', period));
+    log('period-delete', period);
     return { deleted: period };
   });
 
   tool('set_attendance', {
     title: 'Modifier des présences',
-    description: 'Fixe le statut d\'une personne sur des dates précises ou sur tous les jours ouvrés d\'une période. Les dates sans données (week-ends, fériés, hors plage) sont ignorées et renvoyées dans "skipped".',
+    description: 'Fixe le statut d\'une ou plusieurs personnes sur des dates précises ou sur tous les jours ouvrés d\'une période. Les dates sans données (week-ends, fériés, hors plage) sont ignorées et renvoyées dans "skipped". "changed" compte les jours réellement modifiés ; "change_id" permet d\'annuler avec undo_change.',
     inputSchema: {
-      person: z.string().describe('Nom exact de la personne'),
+      person: z.string().optional().describe('Nom exact de la personne'),
+      persons: z.array(z.string()).max(200).optional().describe('Noms exacts, pour modifier plusieurs personnes à la fois'),
       status: z.enum(['present', 'half', 'absent']),
       dates: z.array(date).max(366).optional().describe('Dates précises (sinon utiliser start/end)'),
       start: date.optional().describe('Début de période incluse'),
@@ -255,19 +299,35 @@ function createServer(env, ctx) {
       provisional: z.boolean().optional().describe('Absence provisoire, à confirmer (ignoré si status = present)'),
     },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-  }, async ({ person, status, dates, start, end, provisional }) => {
+  }, async ({ person, persons, status, dates, start, end, provisional }) => {
+    const people = [...new Set([...(person ? [person] : []), ...(persons || [])])];
+    if (!people.length) throw new ToolError('Fournir person ou persons.');
     let target = dates;
     if (!target?.length) {
       if (!start || !end) throw new ToolError('Fournir soit dates, soit start et end.');
       checkRange(start, end, 366);
       target = getWorkingDays(start, end);
     }
-    selectMembers(await getMembers(db), [person]);
-    const result = await setAttendance(db, person, target, STATUS_VALUE[status], !!provisional);
-    if (result.updated.length) {
-      ctx.waitUntil(logChange(db, 'mcp', 'mcp', 'set-attendance', { person, status, provisional: !!provisional, dates: result.updated }));
-    }
-    return { person, status, provisional: !!provisional && status !== 'present', updated: result.updated, skipped: result.skipped };
+    selectMembers(await getMembers(db), people);
+    const { updated, skipped, changed, change_id } = await setAttendance(db, people, target, STATUS_VALUE[status], !!provisional, via);
+    return {
+      persons: people, status, provisional: !!provisional && status !== 'present',
+      updated: [...new Set(Object.values(updated).flat())].sort(), skipped, changed, change_id,
+    };
+  });
+
+  tool('undo_change', {
+    title: 'Annuler une modification de présences',
+    description: 'Remet les jours d\'une modification de présences dans leur état précédent. id : change_id renvoyé par set_attendance, ou id d\'une entrée undoable de list_recent_changes. Les jours modifiés depuis ne sont pas touchés (conflicts).',
+    inputSchema: { id: z.number().int() },
+    annotations: writeAnnotations,
+  }, async ({ id }) => {
+    const { restored, conflicts, change_id } = await undoChange(db, id, via);
+    return {
+      undone: id,
+      restored: restored.map(({ person, date, present, provisional }) => ({ person, date, status: STATUS[present], provisional })),
+      conflicts, change_id,
+    };
   });
 
   return server;
@@ -275,7 +335,9 @@ function createServer(env, ctx) {
 
 // Stateless Streamable HTTP: a fresh server and transport per request
 export async function handleMcp(request, env, ctx) {
-  const server = createServer(env, ctx);
+  // The CLI (cli/absences.mjs) uses the same endpoint and names itself for the journal
+  const via = request.headers.get('x-absences-client') === 'cli' ? { source: 'script', actor: 'cli' } : { source: 'mcp', actor: 'mcp' };
+  const server = createServer(env, ctx, via);
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
   return transport.handleRequest(request);

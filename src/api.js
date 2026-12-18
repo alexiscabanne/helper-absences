@@ -19,19 +19,26 @@ export async function handleApi(request, env, ctx, actor) {
     case 'GET /api/calendar':
       return json(await store.getCalendar(db));
 
-    // Sets one status on one or many days of a person (click, right-click menu, Shift range)
+    // Sets one status on days × persons (click, right-click menu, mouse or Shift selection)
     case 'POST /api/attendance/set': {
-      const { person, dates, present, provisional } = body;
-      if (!person) return json({ error: 'person required' }, 400);
+      const { persons, dates, present, provisional } = body;
+      if (!Array.isArray(persons) || !persons.length || persons.length > 200 || !persons.every(p => typeof p === 'string')) {
+        return json({ error: 'persons must be 1 to 200 names' }, 400);
+      }
       if (!Array.isArray(dates) || !dates.length || dates.length > 400 || !dates.every(d => DATE_RE.test(d))) {
         return json({ error: 'dates must be 1 to 400 YYYY-MM-DD dates' }, 400);
       }
       if (![0, 0.5, 1].includes(present)) return json({ error: 'present must be 0, 0.5 or 1' }, 400);
-      const result = await store.setAttendance(db, person, dates, present, !!provisional);
-      if (!result.updated.length) return json({ error: 'not found' }, 404);
-      const prov = !!provisional && present < 1;
-      log('set-attendance', { person, present, provisional: prov, dates: result.updated });
-      return json({ person, present, provisional: prov, ...result });
+      const result = await store.setAttendance(db, persons, dates, present, !!provisional, { source: 'web', actor });
+      if (!Object.keys(result.updated).length) return json({ error: 'not found' }, 404);
+      return json({ present, provisional: !!provisional && present < 1, ...result });
+    }
+
+    // Restores the days of an attendance change (toast button, Ctrl+Z)
+    case 'POST /api/changes/undo': {
+      const id = Number(body.id);
+      if (!Number.isInteger(id)) return json({ error: 'id required' }, 400);
+      return json(await store.undoChange(db, id, { source: 'web', actor }));
     }
 
     case 'GET /api/members':

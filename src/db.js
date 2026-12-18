@@ -136,14 +136,61 @@ export async function purgeBefore(db, before) {
   return del.meta.changes;
 }
 
-// Sets a status on existing working days ; returns { updated, skipped } date lists
-export async function setAttendance(db, person, dates, present, provisional) {
-  const { results } = await db.prepare(`UPDATE attendance SET present = ?1, provisional = ?2
-     WHERE person = ?3 AND date IN (SELECT value FROM json_each(?4)) RETURNING date`)
-    .bind(present, provisional && present < 1 ? 1 : 0, person, JSON.stringify(dates)).all();
-  const updated = results.map(r => r.date).sort();
-  const done = new Set(updated);
-  return { updated, skipped: [...new Set(dates)].filter(d => !done.has(d)).sort() };
+// ── Attendance changes ──
+// Every change is journaled with its cells, [person, date, from, fromProvisional, to, toProvisional],
+// so that undoChange() can restore them.
+
+// Sets a status on the existing working days of one or several persons.
+// Returns { updated: {person: [dates]}, skipped: dates without data, changed: cells really modified, change_id }
+export async function setAttendance(db, persons, dates, present, provisional, { source, actor }) {
+  const prov = provisional && present < 1 ? 1 : 0;
+  const p = JSON.stringify(persons), d = JSON.stringify(dates);
+  const where = 'person IN (SELECT value FROM json_each(?1)) AND date IN (SELECT value FROM json_each(?2))';
+  const [before] = await db.batch([
+    db.prepare(`SELECT person, date, present, provisional FROM attendance WHERE ${where} ORDER BY person, date`).bind(p, d),
+    db.prepare(`UPDATE attendance SET present = ?3, provisional = ?4 WHERE ${where}`).bind(p, d, present, prov),
+  ]);
+  const updated = {}, found = new Set(), cells = [];
+  for (const r of before.results) {
+    (updated[r.person] ??= []).push(r.date);
+    found.add(r.date);
+    if (r.present !== present || r.provisional !== prov) cells.push([r.person, r.date, r.present, r.provisional, present, prov]);
+  }
+  const change_id = cells.length ? await logChange(db, source, actor, 'set-attendance', {
+    persons: [...new Set(cells.map(c => c[0]))],
+    dates: [...new Set(cells.map(c => c[1]))].sort(),
+    present, provisional: !!prov, cells,
+  }) : null;
+  return { updated, skipped: [...new Set(dates)].filter(x => !found.has(x)).sort(), changed: cells.length, change_id };
+}
+
+// Restores the cells of an attendance change, except those modified since (conflicts).
+// Undoing is journaled as a change too, so it can be undone.
+export async function undoChange(db, id, { source, actor }) {
+  const row = await db.prepare('SELECT details FROM changes WHERE id = ?1').bind(id).first();
+  if (!row) throw new HttpError(404, `Modification ${id} introuvable.`);
+  const { cells } = JSON.parse(row.details);
+  if (!cells) throw new HttpError(400, `La modification ${id} ne peut pas être annulée.`);
+  const { results } = await db.prepare(`UPDATE attendance SET present = j.value ->> 2, provisional = j.value ->> 3
+       FROM json_each(?1) j
+      WHERE attendance.person = j.value ->> 0 AND attendance.date = j.value ->> 1
+        AND attendance.present = j.value ->> 4 AND attendance.provisional = j.value ->> 5
+     RETURNING attendance.person, attendance.date`).bind(JSON.stringify(cells)).all();
+  if (!results.length) throw new HttpError(409, 'Ces jours ont été modifiés depuis : rien à annuler.');
+  const key = (person, date) => `${date} ${person}`;
+  const done = new Set(results.map(r => key(r.person, r.date)));
+  const restored = cells.filter(c => done.has(key(c[0], c[1])));
+  const change_id = await logChange(db, source, actor, 'undo-attendance', {
+    undone: id,
+    persons: [...new Set(restored.map(c => c[0]))],
+    dates: [...new Set(restored.map(c => c[1]))].sort(),
+    cells: restored.map(([person, date, from, fromProv, to, toProv]) => [person, date, to, toProv, from, fromProv]),
+  });
+  return {
+    restored: restored.map(([person, date, present, provisional]) => ({ person, date, present, provisional: !!provisional })),
+    conflicts: cells.length - restored.length,
+    change_id,
+  };
 }
 
 // ── Periods (e.g. PFA: no delivery) ──
@@ -186,17 +233,22 @@ export async function deletePeriod(db, id) {
   return db.prepare(`DELETE FROM periods WHERE id = ?1 RETURNING ${PERIOD_COLS}`).bind(id).first();
 }
 
-// Appends to the changes journal; never fails the caller
+// Appends to the changes journal and returns the entry id; never fails the caller (null)
 export async function logChange(db, source, actor, action, details) {
   try {
-    await db.prepare('INSERT INTO changes (source, actor, action, details) VALUES (?1, ?2, ?3, ?4)')
-      .bind(source, actor, action, JSON.stringify(details)).run();
+    return (await db.prepare('INSERT INTO changes (source, actor, action, details) VALUES (?1, ?2, ?3, ?4) RETURNING id')
+      .bind(source, actor, action, JSON.stringify(details)).first()).id;
   } catch (e) {
     console.error('changes log failed', e.message);
+    return null;
   }
 }
 
+// undoable: accepted by undoChange() (entries older than the undo feature have no cells)
 export async function listChanges(db, limit) {
-  const { results } = await db.prepare('SELECT at, source, actor, action, details FROM changes ORDER BY id DESC LIMIT ?1').bind(limit).all();
-  return results.map(r => ({ ...r, details: JSON.parse(r.details) }));
+  const { results } = await db.prepare('SELECT id, at, source, actor, action, details FROM changes ORDER BY id DESC LIMIT ?1').bind(limit).all();
+  return results.map(({ details, ...r }) => {
+    const { cells, ...rest } = JSON.parse(details);
+    return { ...r, undoable: !!cells, details: rest };
+  });
 }
